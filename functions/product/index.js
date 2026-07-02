@@ -113,26 +113,10 @@ function rewriteMeta(assetRes, id, product) {
 
 export async function onRequest(context) {
   const { request, env, params } = context;
-  const url = new URL(request.url);
-  const id  = params.id;
+  const id = params.id;
 
   if (!id) return Response.redirect(`${SITE_URL}/shop`, 302);
 
-  // ── /product/[id]/views — read-only JSON endpoint ────────────
-  // Called by product.js to fetch the current count after page load.
-  // Returns: { views: 142 }
-  if (url.pathname.endsWith("/views")) {
-    const count = await getViewCount(env, id);
-    return new Response(JSON.stringify({ views: count }), {
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store",
-        "Access-Control-Allow-Origin": "*",
-      },
-    });
-  }
-
-  // ── Regular product page request ─────────────────────────────
   // Increment counter fire-and-forget — never blocks page response.
   context.waitUntil(incrementView(env, id));
 
