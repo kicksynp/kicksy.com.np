@@ -208,9 +208,11 @@ const ProductPage = (() => {
       `Check out the ${product.name} (${product.brand}) on Kicksy Nepal — ${shareProductUrl}`,
     );
     const shareMessengerUrl = encodeURIComponent(shareProductUrl);
-    const sharePinUrl       = encodeURIComponent(shareProductUrl);
-    const sharePinDesc      = encodeURIComponent(`${product.name} by ${product.brand} — shop on Kicksy Nepal`);
-    const sharePinImage     = encodeURIComponent(product.image1 || "");
+    const sharePinUrl = encodeURIComponent(shareProductUrl);
+    const sharePinDesc = encodeURIComponent(
+      `${product.name} by ${product.brand} — shop on Kicksy Nepal`,
+    );
+    const sharePinImage = encodeURIComponent(product.image1 || "");
 
     main.innerHTML = `
     <div class="product-detail-grid">
@@ -618,21 +620,28 @@ const ProductPage = (() => {
   // Falls back silently if the endpoint is unavailable (local dev, etc.)
   async function loadViewCount(id) {
     const el = document.getElementById("productViewCount");
+    const sep = document.querySelector(".product-view-sep");
     if (!el) return;
+
+    const DEFAULT_MIN = 9; // show at least this many until real count exceeds it
+
     try {
       const res = await fetch(`/product/${encodeURIComponent(id)}/views`);
       if (!res.ok) throw new Error("no data");
-      const { views } = await res.json();
-      if (!views && views !== 0) throw new Error("empty");
-      const formatted = views >= 1000
-        ? `${(views / 1000).toFixed(1).replace(/\.0$/, "")}k`
-        : String(views);
+      const json = await res.json();
+      const real =
+        typeof json.views === "number"
+          ? json.views
+          : parseInt(json.views || "0", 10);
+      const count = Math.max(real, DEFAULT_MIN);
+      const formatted =
+        count >= 1000
+          ? `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`
+          : String(count);
       el.textContent = `${formatted} views`;
     } catch {
-      // Hide the separator too if count unavailable
-      const sep = document.querySelector(".product-view-sep");
-      if (sep) sep.style.display = "none";
-      el.style.display = "none";
+      // Endpoint unavailable (local dev) — still show the default minimum
+      el.textContent = `${DEFAULT_MIN} views`;
     }
   }
 
