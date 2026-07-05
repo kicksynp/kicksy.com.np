@@ -7,7 +7,9 @@ async function getViewCount(env, id) {
   try {
     const val = await env.VIEWS_KV.get(`view:${id}`);
     return parseInt(val || "0", 10);
-  } catch { return 0; }
+  } catch {
+    return 0;
+  }
 }
 
 export async function onRequest(context) {

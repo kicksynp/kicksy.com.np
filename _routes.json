@@ -2,7 +2,8 @@
   "version": 1,
   "include": [
     "/product",
-    "/product/*"
+    "/product/*",
+    "/api/*"
   ],
   "exclude": [
     "/assets/*"

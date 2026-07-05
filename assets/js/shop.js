@@ -162,6 +162,18 @@ const Shop = (() => {
   function escAttr(str) { return String(str).replace(/"/g, "&quot;"); }
 
   // ── Filter & sort logic ────────────────────────────────────
+  let viewCounts = null;
+
+  async function fetchViewCounts() {
+    if (viewCounts) return viewCounts;
+    try {
+      const res = await fetch("/api/views");
+      if (!res.ok) throw new Error();
+      viewCounts = await res.json();
+    } catch { viewCounts = {}; }
+    return viewCounts;
+  }
+
   function applyFilters() {
     let result = [...allProducts];
 
@@ -203,6 +215,19 @@ const Shop = (() => {
     }
 
     // Sort
+    if (state.sort === "most_viewed") {
+      filteredProducts = result; // set synchronously so pagination is never stale
+      currentPage = 1;
+      fetchViewCounts().then(counts => {
+        filteredProducts = [...result].sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+        renderProducts();
+        renderActiveFilters();
+        updateURL();
+        if (typeof SEO !== "undefined") SEO.updateForShop(state.search);
+      });
+      return;
+    }
+
     result.sort((a, b) => {
       switch (state.sort) {
         case "price_asc":  return (a.salePrice||a.price) - (b.salePrice||b.price);
