@@ -54,6 +54,7 @@
   let overlay = null;
   let iconEl = null;
   let labelEl = null;
+  let hideTimer = null;
 
   function buildOverlay() {
     overlay = document.createElement("div");
@@ -100,29 +101,61 @@
   }
 
   // ── Show / hide ─────────────────────────────────────────────
-  function show(context) {
+  function show(context, onPainted) {
     if (!overlay) buildOverlay();
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+
     applyTheme(context);
 
+    overlay.classList.remove("kpl-hiding");
     overlay.style.display = "flex";
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => overlay.classList.add("kpl-visible"));
-    });
+
+    // Force synchronous reflow so mobile browsers register display:flex
+    // before transitioning opacity to 1
+    void overlay.offsetHeight;
+    overlay.classList.add("kpl-visible");
+
+    if (typeof onPainted === "function") {
+      // Give mobile browsers a frame to paint the visible loader before navigating
+      requestAnimationFrame(() => {
+        setTimeout(onPainted, 40);
+      });
+    }
   }
 
-  function hide() {
+  function hide(immediate = false) {
     if (!overlay) return;
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+
+    if (immediate) {
+      overlay.classList.remove("kpl-visible", "kpl-hiding");
+      overlay.style.display = "none";
+      return;
+    }
+
+    if (overlay.style.display === "none") return;
+
     overlay.classList.remove("kpl-visible");
     overlay.classList.add("kpl-hiding");
 
-    overlay.addEventListener(
-      "transitionend",
-      () => {
-        overlay.classList.remove("kpl-hiding");
-        overlay.style.display = "none";
-      },
-      { once: true },
-    );
+    const done = () => {
+      if (hideTimer) {
+        clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      overlay.classList.remove("kpl-hiding");
+      overlay.style.display = "none";
+    };
+
+    overlay.addEventListener("transitionend", done, { once: true });
+    // Fallback in case transitionend does not fire (e.g. reduced motion)
+    hideTimer = setTimeout(done, 300);
   }
 
   // ── Intercept navigation clicks ─────────────────────────────
@@ -151,19 +184,27 @@
       )
         return;
 
-      const destPath = new URL(href, location.origin).pathname;
-      const currPath = location.pathname;
-      if (destPath === currPath) return;
+      const destUrl = new URL(href, location.origin);
+      if (
+        destUrl.pathname === location.pathname &&
+        destUrl.search === location.search
+      )
+        return;
+
+      // Pause native navigation briefly so mobile paints the loader first
+      e.preventDefault();
 
       const context = getContext(href);
       sessionStorage.setItem("kpl_context", context);
-      show(context);
+      show(context, () => {
+        window.location.href = destUrl.href;
+      });
     });
   }
 
-  // ── Safety net: hide on popstate ─────────────
+  // ── Safety net: hide immediately on back/forward cache restore ─
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted) hide();
+    if (e.persisted) hide(true);
   });
 
   // ── Entry point ─────────────────────────────────────────────
@@ -182,9 +223,9 @@
 
     const hideWhenReady = () => {
       if (document.readyState === "complete") {
-        setTimeout(hide, 120);
+        setTimeout(() => hide(false), 120);
       } else {
-        window.addEventListener("load", () => setTimeout(hide, 120), {
+        window.addEventListener("load", () => setTimeout(() => hide(false), 120), {
           once: true,
         });
       }
